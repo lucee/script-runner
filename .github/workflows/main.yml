@@ -39,7 +39,7 @@ jobs:
       # jar names include the full version, so a new snapshot is a new key, saved once
       - name: Resolve Lucee jar
         id: lucee
-        run: echo "jar=$(curl -sf https://update.lucee.org/rest/update/provider/latest/${{ matrix.lucee }}/filename | tr -d '"')" >> "$GITHUB_OUTPUT"
+        run: echo "jar=$(python3 scripts/resolve-lucee-jar.py --query '${{ matrix.lucee }}' --filename)" >> "$GITHUB_OUTPUT"
 
       - name: Cache Lucee jar ${{ steps.lucee.outputs.jar }}
         uses: actions/cache@v6

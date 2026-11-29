@@ -6,3 +6,7 @@ logs
 /agent-tests
 /.claude
 /test-output
+
+# Python
+__pycache__/
+*.py[cod]
