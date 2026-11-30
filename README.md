@@ -64,7 +64,7 @@ Examples:
 
 **New** LuceeVersion now also handles Version Query format, `luceeVersionQuery` is still supported for backwards compat
 
-- `-DluceeVersionQuery=` - Query-based version (optional, overrides luceeVersion).
+- `-DluceeVersionQuery=` - Query-based version (optional, overrides luceeVersion). Example: `7.1/snapshot/jar`. Queries and jar downloads are resolved from Maven Central, then [maven.lucee-services.com](https://maven.lucee-services.com/) (or `LUCEE_MAVEN_URL`).
 
 #### Paths and Execution
 

@@ -65,11 +65,17 @@
 	<!-- scripts can be run as an include, or via internalRequest (default) which picks up any Application.cfc -->
 	<property name="executeScriptByInclude" value=""/>
 
-	<property name="luceeCdnUrl" value="https://cdn.lucee.org"/>
-	<property name="luceeUpdateProvider" value="https://update.lucee.org/rest/update/provider/latest/"/>
 	<property name="luceeVersion" value="7.0.1.100"/>
 	<property name="luceeVersionQuery" value=""/> <!-- i.e. 5.4/stable/jar -->
 	<property name="luceeJar" value=""/> <!-- full path to a local Lucee JAR file -->
+	<!-- Version queries and jar downloads use Maven Central, then maven.lucee-services.com (or LUCEE_MAVEN_URL). -->
+	<condition property="python.exe" value="python3">
+		<or>
+			<os family="unix"/>
+			<os family="mac"/>
+		</or>
+	</condition>
+	<property name="python.exe" value="python"/>
 
 	<!-- Resolve which version input to use (luceeVersionQuery takes precedence over luceeVersion) -->
 	<target name="resolve-version-input">
@@ -247,7 +253,6 @@
 	<target name="use-version" unless="use.version.query">
 		<sequential unless:set="use-local-jar">
 			<property name="useLuceeVersion" value="${luceeVersionResolved}"/>
-			<property name="luceeVersionUrl" value="${luceeCdnUrl}/lucee-${useLuceeVersion}.jar"/>
 			<property name="luceeFilename" value="lucee-${useLuceeVersion}.jar"/>
 		</sequential>
 	</target>
@@ -262,23 +267,17 @@
 			</condition>
 		</fail>
 		<sequential unless:set="use-local-jar">
-			<echo message="Getting latest Lucee version for ${luceeVersionResolved}" />
-			<tstamp>
-				<format property="temp.timestamp" pattern="yyyyMMddHHmmssSSS"/>
-			</tstamp>
-			<property name="temp.file" value="${java.io.tmpdir}/lucee-version-query-${temp.timestamp}.txt"/>
-			<get src="${luceeUpdateProvider}${luceeVersionResolved}/filename" dest="${temp.file}" verbose="true"/>
-			<loadfile property="luceeFilename" srcFile="${temp.file}">
-				<filterchain>
-					<tokenfilter>
-						<replaceregex pattern='"' replace="" flags="g"/>
-					</tokenfilter>
-				</filterchain>
-			</loadfile>
-			<property name="luceeVersionUrl" value="${luceeCdnUrl}/${luceeFilename}"/>
-			<property name="useLuceeVersion" value="${luceeFilename}"/>
-			<echo message="Lucee version: ${useLuceeVersion}" />
-			<delete file="${temp.file}"/>
+			<echo message="Resolving latest Lucee version for ${luceeVersionResolved} from Maven"/>
+			<tempfile property="lucee.resolve.props" suffix=".properties" destDir="${java.io.tmpdir}" deleteonexit="true"/>
+			<exec executable="${python.exe}" failonerror="true">
+				<arg file="${basedir}/scripts/resolve-lucee-jar.py"/>
+				<arg value="--query"/>
+				<arg value="${luceeVersionResolved}"/>
+				<arg value="--properties-file"/>
+				<arg file="${lucee.resolve.props}"/>
+			</exec>
+			<property file="${lucee.resolve.props}"/>
+			<echo message="Lucee version: ${useLuceeVersion} (${luceeFilename})"/>
 		</sequential>
 	</target>
 
@@ -294,38 +293,15 @@
 	<target name="download-lucee-jar" unless="lucee.jar.present">
 		<sequential unless:set="use-local-jar">
 			<mkdir dir="${cache}"/>
-
-			<!-- the Lucee 9 pre-releases are not on the CDN (LDEV-6708), only on the Lucee Maven repository, so for Lucee 9 and newer a missing CDN file is looked for there -->
-			<condition property="lucee.maven.fallback">
-				<matches pattern="^lucee-(light-|zero-)?([9]|[1-9][0-9]+)\.[0-9]+\.[0-9]+\.[0-9]+.*\.jar$" string="${luceeFilename}"/>
-			</condition>
-			<get src="${luceeVersionUrl}" dest="${cache}/${luceeFilename}" verbose="true" ignoreerrors="true" if:set="lucee.maven.fallback"/>
-			<get src="${luceeVersionUrl}" dest="${cache}/${luceeFilename}" verbose="true" unless:set="lucee.maven.fallback"/>
-
-			<available file="${cache}/${luceeFilename}" property="lucee.cdn.downloaded"/>
-			<antcall target="download-lucee-jar-maven" if:set="lucee.maven.fallback"/>
+			<echo message="Downloading ${luceeFilename} from Maven Central or maven.lucee-services.com"/>
+			<exec executable="${python.exe}" failonerror="true">
+				<arg file="${basedir}/scripts/resolve-lucee-jar.py"/>
+				<arg value="--version"/>
+				<arg value="${useLuceeVersion}"/>
+				<arg value="--download"/>
+				<arg file="${cache}/${luceeFilename}"/>
+			</exec>
 		</sequential>
-	</target>
-
-	<target name="download-lucee-jar-maven" unless="lucee.cdn.downloaded">
-		<loadresource property="lucee.maven.version">
-			<propertyresource name="luceeFilename"/>
-			<filterchain>
-				<tokenfilter>
-					<replaceregex pattern="^lucee-(light-|zero-)?(.*)\.jar$" replace="\2"/>
-				</tokenfilter>
-			</filterchain>
-		</loadresource>
-		<condition property="lucee.maven.variant" value="-light">
-			<matches pattern="^lucee-light-.*" string="${luceeFilename}"/>
-		</condition>
-		<condition property="lucee.maven.variant" value="-zero">
-			<matches pattern="^lucee-zero-.*" string="${luceeFilename}"/>
-		</condition>
-		<property name="lucee.maven.variant" value=""/>
-		<property name="luceeMavenUrl" value="https://maven.lucee-services.com"/>
-		<echo message="${luceeVersionUrl} is not available, getting it from ${luceeMavenUrl}"/>
-		<get src="${luceeMavenUrl}/org/lucee/lucee/${lucee.maven.version}/lucee-${lucee.maven.version}${lucee.maven.variant}.jar" dest="${cache}/${luceeFilename}" verbose="true"/>
 	</target>
 
 	<target name="run-cfml">
